@@ -45,6 +45,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const closeTicketModalBtn = document.getElementById('closeTicketModalBtn');
   const printTicketBtn = document.getElementById('printTicketBtn');
   const printableTicketArea = document.getElementById('printableTicketArea');
+  const ticketWatermarkText = document.querySelector('.ticket-watermark-text');
 
   // PNR Enquiry
   const pnrInput = document.getElementById('pnrInput');
@@ -411,7 +412,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     try {
-      const res = await fetch('/api/bookings', {
+      const res = await fetch(`${API_BASE}/api/bookings`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -442,6 +443,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const isCancelled = booking.bookingStatus === 'CANCELLED';
     const statusColor = isCancelled ? '#c62828' : '#2e7d32';
     const statusBg = isCancelled ? '#ffebee' : '#e8f5e9';
+    const ticketTitle = isCancelled ? 'Ticket Cancellation Receipt' : 'Electronic Reservation Slip (ERS)';
+
+    ticketWatermarkText.innerHTML = `<i class="fa-solid fa-shield-check"></i> Verified Indian Railways ${ticketTitle}`;
+    printTicketBtn.innerHTML = `<i class="fa-solid fa-print"></i> Print ${isCancelled ? 'Cancellation Receipt' : 'Ticket'}`;
 
     let passengerRowsHtml = '';
     booking.passengers.forEach((p, idx) => {
@@ -462,7 +467,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="ticket-banner">
         <div class="ir-logo-banner">
           <h2><i class="fa-solid fa-train-subway"></i> INDIAN RAILWAYS</h2>
-          <p>Electronic Reservation Slip (ERS) | IRCTC Standard Format</p>
+          <p>${ticketTitle} | IRCTC Standard Format</p>
         </div>
         <div class="pnr-stamp">
           <span class="pnr-badge-large">${booking.pnr}</span>
@@ -499,6 +504,13 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
 
+      ${isCancelled ? `
+        <div class="alert alert-danger" role="status">
+          <i class="fa-solid fa-circle-xmark"></i>
+          This ticket has been cancelled. PNR ${booking.pnr} for Train ${booking.trainNumber} - ${booking.trainName}.
+        </div>
+      ` : ''}
+
       <table class="ticket-passengers-table">
         <thead>
           <tr>
@@ -522,7 +534,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <span class="subtext" style="display:block;">Ticket stored in MongoDB document: <code>_id: ${booking._id || 'Generated'}</code></span>
         </div>
         <div style="text-align: right;">
-          <span class="t-label">Total Fare Paid</span>
+          <span class="t-label">${isCancelled ? 'Ticket Amount' : 'Total Fare Paid'}</span>
           <span class="fare-paid-tag">₹${Number(booking.totalAmount).toLocaleString('en-IN')}</span>
         </div>
       </div>
@@ -561,7 +573,7 @@ document.addEventListener('DOMContentLoaded', () => {
     pnrResultArea.classList.remove('hidden');
 
     try {
-      const res = await fetch(`/api/bookings/pnr/${pnr}`);
+      const res = await fetch(`${API_BASE}/api/bookings/pnr/${encodeURIComponent(pnr)}`);
       const data = await res.json();
 
       if (data.success) {
@@ -610,6 +622,13 @@ document.addEventListener('DOMContentLoaded', () => {
             ${statusBadge}
           </div>
         </div>
+
+        ${isCancelled ? `
+          <div class="alert alert-danger" role="status">
+            <i class="fa-solid fa-circle-xmark"></i>
+            This ticket has been cancelled. PNR ${booking.pnr} for Train ${booking.trainNumber} - ${booking.trainName}.
+          </div>
+        ` : ''}
 
         <div class="grid-2col" style="margin-bottom: 16px;">
           <div>
@@ -673,7 +692,7 @@ document.addEventListener('DOMContentLoaded', () => {
     cancelDetailsArea.classList.remove('hidden');
 
     try {
-      const res = await fetch(`/api/bookings/pnr/${pnr}`);
+      const res = await fetch(`${API_BASE}/api/bookings/pnr/${encodeURIComponent(pnr)}`);
       const data = await res.json();
 
       if (data.success) {
@@ -682,8 +701,12 @@ document.addEventListener('DOMContentLoaded', () => {
           cancelDetailsArea.innerHTML = `
             <div class="alert alert-warning">
               <i class="fa-solid fa-triangle-exclamation"></i> Ticket with PNR <strong>${b.pnr}</strong> is ALREADY CANCELLED.
+              <button id="printExistingCancellationReceiptBtn" class="btn btn-primary btn-sm" style="margin-left: 12px;">
+                <i class="fa-solid fa-print"></i> View / Print Receipt
+              </button>
             </div>
           `;
+          document.getElementById('printExistingCancellationReceiptBtn').addEventListener('click', () => showTicketSlip(b));
           return;
         }
 
@@ -718,15 +741,25 @@ document.addEventListener('DOMContentLoaded', () => {
 
   async function executeCancellation(pnr) {
     try {
-      const res = await fetch(`/api/bookings/cancel/${pnr}`, { method: 'POST' });
+      const res = await fetch(`${API_BASE}/api/bookings/cancel/${encodeURIComponent(pnr)}`, { method: 'POST' });
       const data = await res.json();
 
       if (data.success) {
+        const booking = data.booking;
         cancelDetailsArea.innerHTML = `
-          <div class="alert alert-success">
-            <i class="fa-solid fa-circle-check"></i> ${data.message}
+          <div class="card" style="box-shadow: none; border-color: #a5d6a7;">
+            <div class="alert alert-success" role="status">
+              <i class="fa-solid fa-circle-check"></i> ${data.message}
+            </div>
+            <p><strong>PNR:</strong> ${booking.pnr}</p>
+            <p><strong>Train:</strong> ${booking.trainNumber} - ${booking.trainName}</p>
+            <p><strong>Route:</strong> ${booking.source} ➔ ${booking.destination}</p>
+            <button id="printCancellationReceiptBtn" class="btn btn-primary btn-sm" style="margin-top: 12px;">
+              <i class="fa-solid fa-print"></i> View / Print Cancellation Receipt
+            </button>
           </div>
         `;
+        document.getElementById('printCancellationReceiptBtn').addEventListener('click', () => showTicketSlip(booking));
         showAlert(`PNR ${pnr} has been successfully cancelled in MongoDB.`, 'success');
         // Refresh stats
         fetchAdminStats();
@@ -749,7 +782,7 @@ document.addEventListener('DOMContentLoaded', () => {
     allBookingsTableBody.innerHTML = `<tr><td colspan="9" style="text-align: center; padding: 20px;"><i class="fa-solid fa-spinner fa-spin"></i> Loading MongoDB records...</td></tr>`;
 
     try {
-      const res = await fetch('/api/bookings');
+      const res = await fetch(`${API_BASE}/api/bookings`);
       const data = await res.json();
 
       if (data.success && data.bookings.length) {
@@ -792,7 +825,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   async function fetchAdminStats() {
     try {
-      const res = await fetch('/api/admin/stats');
+      const res = await fetch(`${API_BASE}/api/admin/stats`);
       const data = await res.json();
 
       if (data.success) {
@@ -814,7 +847,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     try {
-      const res = await fetch('/api/admin/reset', { method: 'POST' });
+      const res = await fetch(`${API_BASE}/api/admin/reset`, { method: 'POST' });
       const data = await res.json();
       if (data.success) {
         showAlert('MongoDB database successfully reset & re-seeded with demo records!', 'success');
@@ -829,7 +862,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Global helper for ticket viewing and cancellation from tables
   window.appViewTicket = async (pnr) => {
     try {
-      const res = await fetch(`/api/bookings/pnr/${pnr}`);
+      const res = await fetch(`${API_BASE}/api/bookings/pnr/${encodeURIComponent(pnr)}`);
       const data = await res.json();
       if (data.success) {
         showTicketSlip(data.booking);
