@@ -12,8 +12,12 @@ document.addEventListener('DOMContentLoaded', () => {
   let selectedTrain = null;
   let selectedClass = null;
 
-  // Base URL for API endpoints (handles opening directly via file:// or http://localhost:3000)
-  const API_BASE = (window.location.protocol === 'file:' || !window.location.port) ? 'http://localhost:3000' : '';
+  // Use the Express server when opened as a file or from a local static server.
+  const isLocalHost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+  const usesSeparateLocalServer = isLocalHost && window.location.port !== '3000';
+  const API_BASE = window.location.protocol === 'file:' || usesSeparateLocalServer
+    ? 'http://localhost:3000'
+    : '';
 
   // Tabs
   const navButtons = document.querySelectorAll('.nav-btn');
@@ -146,12 +150,23 @@ document.addEventListener('DOMContentLoaded', () => {
         currentTrainList = data.trains;
         renderTrainResults(data.trains, date);
       } else {
-        showAlert(data.error || 'Failed to search trains', 'danger');
+        showSearchError(data.error || 'Failed to search trains.');
       }
     } catch (err) {
       console.error(err);
-      showAlert('Failed to connect to backend server.', 'danger');
+      showSearchError('Could not connect to the server. Run "npm start" in the project folder, then open http://localhost:3000.');
     }
+  }
+
+  function showSearchError(message) {
+    resultsCountBadge.textContent = 'Search unavailable';
+    resultsCountBadge.className = 'badge badge-danger';
+    const errorMessage = document.createElement('div');
+    errorMessage.className = 'alert alert-danger';
+    errorMessage.setAttribute('role', 'alert');
+    errorMessage.textContent = message;
+    trainsList.innerHTML = '';
+    trainsList.appendChild(errorMessage);
   }
 
   function renderTrainResults(trains, date) {
